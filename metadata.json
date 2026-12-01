@@ -1,0 +1,8 @@
+{
+  "name": "Bila² Bakehouse",
+  "description": "Stone-milled sourdough loaves, laminated viennoiserie, and seasonal tarts baked fresh every morning for counter pickup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
