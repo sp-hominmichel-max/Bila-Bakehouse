@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BAKERY_ITEMS,
+  BAKERY_ITEMS_CATALOG as BAKERY_ITEMS,
   BAKERY_LOCATION,
   BAKE_SCHEDULE,
-  SANDWICH_BREADS,
+  SANDWICH_BREADS_CATALOG as SANDWICH_BREADS,
   SANDWICH_PROTEINS,
   SANDWICH_SPREADS,
   SANDWICH_TOPPINGS,
-} from '../data/bakeryData';
+} from '../data/bakeryCatalog';
 import {
   QUICK_FAQ_ITEMS,
   TAX_RATE,

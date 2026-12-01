@@ -4,15 +4,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import {
-  BAKERY_ITEMS,
+  BAKERY_ITEMS_CATALOG as BAKERY_ITEMS,
   BAKERY_LOCATION,
   BAKE_SCHEDULE,
   PICKUP_WINDOWS,
-  SANDWICH_BREADS,
+  SANDWICH_BREADS_CATALOG as SANDWICH_BREADS,
   SANDWICH_PROTEINS,
   SANDWICH_SPREADS,
   SANDWICH_TOPPINGS,
-} from './src/data/bakeryData.ts';
+} from './src/data/bakeryCatalog.ts';
 
 interface ChatHistoryItem {
   role: 'user' | 'assistant';

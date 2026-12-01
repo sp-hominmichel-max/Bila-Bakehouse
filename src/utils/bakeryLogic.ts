@@ -4,7 +4,7 @@ import {
   SANDWICH_PROTEINS,
   SANDWICH_SPREADS,
   SANDWICH_TOPPINGS,
-} from '../data/bakeryData';
+} from '../data/bakeryCatalog';
 import type {
   BakeScheduleEntry,
   BakeryCategory,
