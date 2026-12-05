@@ -234,7 +234,7 @@ export function BakeryChatbot({
           data-testid="bakery-chat-launcher"
           onClick={() => setIsOpen(true)}
           aria-label="Open Bila² Bakehouse counter assistant chat"
-          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 inline-flex items-center gap-2 px-4 py-3 min-h-11 bg-[#18181B] hover:bg-[#2D4A3E] text-white text-sm font-medium rounded-full shadow-lg border border-white/15 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2D4A3E]"
+          className="fixed bottom-14 right-4 sm:bottom-16 sm:right-6 z-40 inline-flex items-center gap-2 px-4 py-3 min-h-11 bg-[#18181B] hover:bg-[#2D4A3E] text-white text-sm font-medium rounded-full shadow-lg border border-white/15 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2D4A3E]"
         >
           <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Ask Bakery</span>
@@ -247,7 +247,7 @@ export function BakeryChatbot({
           role="dialog"
           aria-label="Bila² Bakehouse Counter Assistant"
           data-testid="bakery-chat-dialog"
-          className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:bottom-6 sm:right-6 z-40 sm:w-[390px] h-[min(590px,calc(100dvh-2rem))] bg-white border border-black/[0.12] rounded-xl shadow-2xl flex flex-col overflow-hidden"
+          className="fixed bottom-14 inset-x-3 sm:inset-x-auto sm:bottom-16 sm:right-6 z-40 sm:w-[390px] h-[min(590px,calc(100dvh-5.5rem))] bg-white border border-black/[0.12] rounded-xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="px-4 py-3.5 bg-white border-b border-black/[0.08] flex items-center justify-between gap-3 shrink-0">
