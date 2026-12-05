@@ -4,7 +4,6 @@ import { Menu, ShoppingBag, X } from 'lucide-react';
 interface HeaderProps {
   itemCount: number;
   onOpenBag: () => void;
-  onOpenAdmin: () => void;
 }
 
 const NAV_LINKS = [
@@ -14,7 +13,7 @@ const NAV_LINKS = [
   { href: '#visit', label: 'Visit' },
 ];
 
-export function Header({ itemCount, onOpenBag, onOpenAdmin }: HeaderProps) {
+export function Header({ itemCount, onOpenBag }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
@@ -28,7 +27,7 @@ export function Header({ itemCount, onOpenBag, onOpenAdmin }: HeaderProps) {
           Bila² Bakehouse
         </a>
 
-        {/* Zone 2: 5 Single-line Text Navigation Links (Laptop & Desktop >= 1024px) */}
+        {/* Zone 2: Single-line Text Navigation Links (Laptop & Desktop >= 1024px) */}
         <nav
           aria-label="Primary"
           className="hidden lg:flex items-center gap-5 xl:gap-7 text-sm font-medium text-[#52525B]"
@@ -42,13 +41,6 @@ export function Header({ itemCount, onOpenBag, onOpenAdmin }: HeaderProps) {
               {link.label}
             </a>
           ))}
-          <button
-            type="button"
-            onClick={onOpenAdmin}
-            className="hover:text-[#18181B] hover:underline underline-offset-4 decoration-black/30 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2D4A3E]"
-          >
-            Admin View
-          </button>
         </nav>
 
         {/* Zone 3: 1 Primary Action + Mobile/Tablet Menu Trigger */}
@@ -95,16 +87,6 @@ export function Header({ itemCount, onOpenBag, onOpenAdmin }: HeaderProps) {
               {link.label}
             </a>
           ))}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onOpenAdmin();
-            }}
-            className="min-h-11 flex items-center text-left text-base font-medium text-[#18181B] hover:text-[#2D4A3E] transition-colors cursor-pointer"
-          >
-            Admin View
-          </button>
         </nav>
       )}
     </header>

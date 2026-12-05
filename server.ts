@@ -13,6 +13,12 @@ import {
   SANDWICH_SPREADS,
   SANDWICH_TOPPINGS,
 } from './src/data/bakeryCatalog.ts';
+import {
+  createAdminSessionStore,
+  createLoginRateLimiter,
+  extractBearerToken,
+  verifyAdminCredentials,
+} from './server/adminAuth.ts';
 
 interface ChatHistoryItem {
   role: 'user' | 'assistant';
@@ -238,6 +244,75 @@ async function generateBakeryReplyWithRetry(
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '64kb' }));
+
+  const adminSessions = createAdminSessionStore();
+  const adminLoginLimiter = createLoginRateLimiter();
+
+  app.post('/api/admin/login', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const clientKey = req.ip || 'unknown';
+
+    if (adminLoginLimiter.isBlocked(clientKey)) {
+      res.status(429).json({
+        error: 'Too many sign-in attempts. Please wait a few minutes and try again.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as { username?: unknown; password?: unknown };
+    const username =
+      typeof body.username === 'string' ? body.username.trim() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+
+    if (!username || !password || username.length > 80 || password.length > 120) {
+      res.status(400).json({
+        error: 'Please enter both username and password.',
+      });
+      return;
+    }
+
+    if (!verifyAdminCredentials(username, password)) {
+      adminLoginLimiter.recordFailure(clientKey);
+      res.status(401).json({
+        error: 'Invalid username or password.',
+      });
+      return;
+    }
+
+    adminLoginLimiter.reset(clientKey);
+    const { token, expiresAtMs } = adminSessions.issueToken(username);
+    res.json({
+      token,
+      username,
+      expiresAtMs,
+    });
+  });
+
+  app.get('/api/admin/session', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const token = extractBearerToken(req.headers.authorization);
+    if (!token) {
+      res.status(401).json({ authenticated: false });
+      return;
+    }
+
+    const verified = adminSessions.verifyToken(token);
+    if (!verified) {
+      res.status(401).json({ authenticated: false });
+      return;
+    }
+
+    res.json({ authenticated: true, username: verified.username });
+  });
+
+  app.post('/api/admin/logout', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const token = extractBearerToken(req.headers.authorization);
+    if (token) {
+      adminSessions.revokeToken(token);
+    }
+    res.json({ ok: true });
+  });
 
   app.post('/api/chat', async (req: Request, res: Response) => {
     const body = (req.body ?? {}) as ChatRequestBody;

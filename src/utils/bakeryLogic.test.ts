@@ -22,17 +22,21 @@ import {
   calculateCartSummary,
   calculateSalesDashboard,
   calculateSandwichPriceCents,
+  createDefaultChatbotLog,
   createDefaultKitchenNotes,
   createKitchenNote,
   createOrderConfirmation,
   createSampleAdminOrders,
+  deleteChatbotLogEntry,
   deleteKitchenNote,
   filterBakeryItems,
+  filterChatbotLog,
   filterOrdersForAdmin,
   formatCents,
   formatOrderTimestamp,
   getOrderStatus,
   getStockWatchSummary,
+  prependChatbotLogEntry,
   prependOrderToHistory,
   toggleKitchenNoteDone,
   updateBakeScheduleEntry,
@@ -408,7 +412,7 @@ test('kitchen note helpers create, toggle completion, and delete notes cleanly',
 });
 
 test('quick FAQ replies reflect live menu stock, RM pricing, 6% SST, UTM KL address, and clean wording', () => {
-  assert.equal(QUICK_FAQ_ITEMS.length, 4);
+  assert.equal(QUICK_FAQ_ITEMS.length, 6);
 
   const locationReply = buildQuickFaqReply('location-hours', BAKERY_ITEMS, BAKE_SCHEDULE);
   assert.match(locationReply, /UTM KL/);
@@ -419,6 +423,15 @@ test('quick FAQ replies reflect live menu stock, RM pricing, 6% SST, UTM KL addr
   assert.match(stockReply, /Currently sold out: Sourdough/);
   assert.match(stockReply, /Onde Onde Cake/);
 
+  const sweetReply = buildQuickFaqReply('whole-cakes-pastries', updatedMenu, BAKE_SCHEDULE);
+  assert.match(sweetReply, /Burnt Cheese Cake/);
+  assert.match(sweetReply, /Apple Strudel/);
+  assert.match(sweetReply, /Citron Tart/);
+
+  const dietaryReply = buildQuickFaqReply('dietary-allergens', updatedMenu, BAKE_SCHEDULE);
+  assert.match(dietaryReply, /Vegan items/);
+  assert.match(dietaryReply, /nut-free/i);
+
   const sstReply = buildQuickFaqReply('sst-slicing', updatedMenu, BAKE_SCHEDULE);
   assert.match(sstReply, /6% SST/);
   assert.match(sstReply, /Ringgit Malaysia/);
@@ -428,7 +441,14 @@ test('quick FAQ replies reflect live menu stock, RM pricing, 6% SST, UTM KL addr
   assert.match(sandwichReply, /Smash Beef Crispy Edge Patty/);
   assert.match(sandwichReply, /Burrata & Truffle Cream/);
 
-  const allFaqText = [locationReply, stockReply, sstReply, sandwichReply]
+  const allFaqText = [
+    locationReply,
+    stockReply,
+    sweetReply,
+    dietaryReply,
+    sstReply,
+    sandwichReply,
+  ]
     .join(' ')
     .toLowerCase();
   for (const forbidden of ['halal', 'wine', 'alcohol']) {
@@ -440,7 +460,7 @@ test('quick FAQ replies reflect live menu stock, RM pricing, 6% SST, UTM KL addr
   assert.equal(ctx.scheduleContext.length, BAKE_SCHEDULE.length);
 });
 
-test('buildLocalBakeryChatReply answers menu item, SST, location, sandwich, and general queries locally', () => {
+test('buildLocalBakeryChatReply answers menu item, SST, location, sandwich, dietary, and general queries locally', () => {
   const cakeReply = buildLocalBakeryChatReply('How much is Burnt Cheese Cake?', BAKERY_ITEMS, BAKE_SCHEDULE);
   assert.match(cakeReply, /Burnt Cheese Cake/);
   assert.match(cakeReply, /RM 38\.00/);
@@ -455,8 +475,55 @@ test('buildLocalBakeryChatReply answers menu item, SST, location, sandwich, and 
   const sandwichReply = buildLocalBakeryChatReply('What fillings for smoked duck sandwich?', BAKERY_ITEMS, BAKE_SCHEDULE);
   assert.match(sandwichReply, /Smoked Duck Breast/);
 
+  const veganReply = buildLocalBakeryChatReply('Which items are vegan or nut-free?', BAKERY_ITEMS, BAKE_SCHEDULE);
+  assert.match(veganReply, /Vegan items/);
+
   const fallbackReply = buildLocalBakeryChatReply('hello there', BAKERY_ITEMS, BAKE_SCHEDULE);
   assert.match(fallbackReply, /UTM KL/);
+});
+
+test('chatbot log helpers create defaults, prepend, filter by source/search, and delete entries cleanly', () => {
+  const defaults = createDefaultChatbotLog(BAKERY_ITEMS, BAKE_SCHEDULE, 1700000000000);
+  assert.equal(defaults.length, 5);
+  assert.equal(filterChatbotLog(defaults, 'custom', '').length, 3);
+  assert.equal(filterChatbotLog(defaults, 'faq', '').length, 2);
+
+  let log = prependChatbotLogEntry([], {
+    id: 'chat-1',
+    question: '  Where is pickup?  ',
+    reply: '  Counter pickup at UTM KL. ',
+    timestampIso: '2026-12-05T08:00:00.000Z',
+    source: 'faq',
+  });
+  log = prependChatbotLogEntry(log, {
+    id: 'chat-2',
+    question: 'Do you have Burnt Cheese Cake today?',
+    reply: 'Yes, Burnt Cheese Cake is RM 38.00.',
+    timestampIso: '2026-12-05T08:05:00.000Z',
+    source: 'custom',
+  });
+
+  assert.equal(log.length, 2);
+  assert.equal(log[0].id, 'chat-2');
+  assert.equal(log[1].question, 'Where is pickup?');
+
+  // Ignores blank entries
+  log = prependChatbotLogEntry(log, {
+    id: 'chat-blank',
+    question: '   ',
+    reply: 'Reply',
+    timestampIso: '2026-12-05T08:06:00.000Z',
+    source: 'custom',
+  });
+  assert.equal(log.length, 2);
+
+  assert.equal(filterChatbotLog(log, 'custom', '').length, 1);
+  assert.equal(filterChatbotLog(log, 'faq', '').length, 1);
+  assert.equal(filterChatbotLog(log, 'All', 'cheese').length, 1);
+
+  const afterDelete = deleteChatbotLogEntry(log, 'chat-1');
+  assert.equal(afterDelete.length, 1);
+  assert.equal(afterDelete[0].id, 'chat-2');
 });
 
 

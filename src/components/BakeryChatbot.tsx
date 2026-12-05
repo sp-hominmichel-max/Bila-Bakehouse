@@ -11,6 +11,7 @@ import type {
   BakeScheduleEntry,
   BakeryItem,
   ChatMessage,
+  ChatbotLogEntry,
   QuickFaqItem,
 } from '../types/bakery';
 import {
@@ -24,6 +25,7 @@ interface BakeryChatbotProps {
   menuItems: BakeryItem[];
   bakeSchedule: BakeScheduleEntry[];
   hidden?: boolean;
+  onRecordInteraction?: (entry: ChatbotLogEntry) => void;
 }
 
 function createWelcomeMessage(): ChatMessage {
@@ -39,6 +41,7 @@ export function BakeryChatbot({
   menuItems,
   bakeSchedule,
   hidden = false,
+  onRecordInteraction,
 }: BakeryChatbotProps) {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
@@ -53,7 +56,9 @@ export function BakeryChatbot({
 
   useEffect(() => {
     if (!isOpen) return;
-    messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+    if (messages.length > 1 || isSending) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+    }
   }, [messages, isSending, isOpen]);
 
   useEffect(() => {
@@ -94,6 +99,13 @@ export function BakeryChatbot({
       timestampIso: new Date(now + 1).toISOString(),
     };
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
+    onRecordInteraction?.({
+      id: `chat-${now}`,
+      question: faq.question,
+      reply: replyText,
+      timestampIso: new Date(now).toISOString(),
+      source: 'faq',
+    });
     setShowQuickDrawer(false);
   };
 
@@ -130,6 +142,13 @@ export function BakeryChatbot({
           timestampIso: new Date().toISOString(),
         },
       ]);
+      onRecordInteraction?.({
+        id: `chat-${now}`,
+        question: trimmed,
+        reply: localReply,
+        timestampIso: new Date(now).toISOString(),
+        source: 'custom',
+      });
       inputRef.current?.focus();
       return;
     }
@@ -158,29 +177,27 @@ export function BakeryChatbot({
         error?: string;
       };
 
-      if (!response.ok || !payload.reply) {
-        const localReply = buildLocalBakeryChatReply(trimmed, menuItems, bakeSchedule);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `assistant-${Date.now()}`,
-            role: 'assistant',
-            text: localReply,
-            timestampIso: new Date().toISOString(),
-          },
-        ]);
-        return;
-      }
+      const resolvedReply =
+        response.ok && payload.reply
+          ? payload.reply
+          : buildLocalBakeryChatReply(trimmed, menuItems, bakeSchedule);
 
       setMessages((prev) => [
         ...prev,
         {
           id: `assistant-${Date.now()}`,
           role: 'assistant',
-          text: payload.reply!,
+          text: resolvedReply,
           timestampIso: new Date().toISOString(),
         },
       ]);
+      onRecordInteraction?.({
+        id: `chat-${now}`,
+        question: trimmed,
+        reply: resolvedReply,
+        timestampIso: new Date(now).toISOString(),
+        source: 'custom',
+      });
     } catch {
       const localReply = buildLocalBakeryChatReply(trimmed, menuItems, bakeSchedule);
       setMessages((prev) => [
@@ -192,6 +209,13 @@ export function BakeryChatbot({
           timestampIso: new Date().toISOString(),
         },
       ]);
+      onRecordInteraction?.({
+        id: `chat-${now}`,
+        question: trimmed,
+        reply: localReply,
+        timestampIso: new Date(now).toISOString(),
+        source: 'custom',
+      });
     } finally {
       setIsSending(false);
       inputRef.current?.focus();
@@ -223,7 +247,7 @@ export function BakeryChatbot({
           role="dialog"
           aria-label="Bila² Bakehouse Counter Assistant"
           data-testid="bakery-chat-dialog"
-          className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:bottom-6 sm:right-6 z-40 sm:w-[390px] h-[min(540px,calc(100dvh-2rem))] bg-white border border-black/[0.12] rounded-xl shadow-2xl flex flex-col overflow-hidden"
+          className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:bottom-6 sm:right-6 z-40 sm:w-[390px] h-[min(590px,calc(100dvh-2rem))] bg-white border border-black/[0.12] rounded-xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="px-4 py-3.5 bg-white border-b border-black/[0.08] flex items-center justify-between gap-3 shrink-0">
@@ -310,7 +334,7 @@ export function BakeryChatbot({
                       type="button"
                       disabled={isSending}
                       onClick={() => handleQuickQuestion(faq)}
-                      className="w-full text-left px-3 py-2.5 min-h-10 text-xs font-medium text-[#18181B] bg-white hover:bg-[#EFECE6] border border-black/[0.12] hover:border-[#2D4A3E] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                      className="w-full text-left px-3 py-2 min-h-9 text-xs font-medium text-[#18181B] bg-white hover:bg-[#EFECE6] border border-black/[0.12] hover:border-[#2D4A3E] rounded-md transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {faq.label}
                     </button>

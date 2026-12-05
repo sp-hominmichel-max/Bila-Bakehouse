@@ -1,10 +1,11 @@
+import { ShieldUser } from 'lucide-react';
 import { BAKERY_LOCATION } from '../data/bakeryData';
 
 interface FooterProps {
-  onOpenAdmin: () => void;
+  onOpenAdminLogin: () => void;
 }
 
-export function Footer({ onOpenAdmin }: FooterProps) {
+export function Footer({ onOpenAdminLogin }: FooterProps) {
   return (
     <footer id="visit" className="bg-[#F7F6F3] py-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -48,7 +49,19 @@ export function Footer({ onOpenAdmin }: FooterProps) {
         </div>
 
         <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#52525B]">
-          <p>© {new Date().getFullYear()} Bila² Bakehouse. Baked fresh daily.</p>
+          <div className="flex items-center gap-1.5">
+            <p>© {new Date().getFullYear()} Bila² Bakehouse. Baked fresh daily.</p>
+            <button
+              type="button"
+              onClick={onOpenAdminLogin}
+              aria-label="Admin sign in"
+              title="Admin sign in"
+              data-testid="staff-login-trigger"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-md text-[#52525B]/45 hover:text-[#18181B] hover:bg-black/[0.04] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2D4A3E] focus-visible:text-[#18181B]"
+            >
+              <ShieldUser className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
           <div className="flex flex-wrap items-center gap-6">
             <a href="#menu" className="hover:text-[#18181B] transition-colors">
               Daily Menu
@@ -62,13 +75,6 @@ export function Footer({ onOpenAdmin }: FooterProps) {
             <a href="#craft" className="hover:text-[#18181B] transition-colors">
               Our Craft
             </a>
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="hover:text-[#18181B] transition-colors cursor-pointer"
-            >
-              Admin View
-            </button>
           </div>
         </div>
       </div>

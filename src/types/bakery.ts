@@ -52,7 +52,7 @@ export type OrderStatus =
   | 'Picked Up'
   | 'Cancelled';
 
-export type AdminSection = 'dashboard' | 'orders' | 'menu' | 'schedule';
+export type AdminSection = 'dashboard' | 'orders' | 'menu' | 'schedule' | 'chat';
 
 export type KitchenNoteTag = 'Prep' | 'Deck Oven' | 'Pastry Bench' | 'Urgent';
 
@@ -136,12 +136,24 @@ export interface ChatMessage {
 export type QuickFaqId =
   | 'location-hours'
   | 'stock-baking-now'
-  | 'sst-slicing'
-  | 'sandwich-options';
+  | 'whole-cakes-pastries'
+  | 'sandwich-options'
+  | 'dietary-allergens'
+  | 'sst-slicing';
 
 export interface QuickFaqItem {
   id: QuickFaqId;
   label: string;
   question: string;
+}
+
+export type ChatMessageSource = 'faq' | 'custom';
+
+export interface ChatbotLogEntry {
+  id: string;
+  question: string;
+  reply: string;
+  timestampIso: string;
+  source: ChatMessageSource;
 }
 

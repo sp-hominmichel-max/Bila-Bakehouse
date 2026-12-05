@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { AdminLoginGate } from './components/AdminLoginGate';
 import { AdminView } from './components/AdminView';
 import { BagDrawer } from './components/BagDrawer';
 import { BakeryChatbot } from './components/BakeryChatbot';
@@ -20,6 +21,7 @@ import type {
   BakeryCategory,
   BakeryItem,
   CartItem,
+  ChatbotLogEntry,
   DietaryTag,
   KitchenNote,
   KitchenNoteTag,
@@ -31,12 +33,15 @@ import {
   addCustomCartItem,
   addItemToCart,
   calculateCartSummary,
+  createDefaultChatbotLog,
   createDefaultKitchenNotes,
   createKitchenNote,
   createOrderConfirmation,
   createSampleAdminOrders,
+  deleteChatbotLogEntry,
   deleteKitchenNote,
   filterBakeryItems,
+  prependChatbotLogEntry,
   prependOrderToHistory,
   toggleKitchenNoteDone,
   updateBakeScheduleEntry,
@@ -52,6 +57,7 @@ const ORDER_HISTORY_STORAGE_KEY = 'bila2_bakehouse_order_history_v1';
 const MENU_STORAGE_KEY = 'bila2_bakehouse_menu_v1';
 const SCHEDULE_STORAGE_KEY = 'bila2_bakehouse_schedule_v1';
 const KITCHEN_NOTES_STORAGE_KEY = 'bila2_bakehouse_kitchen_notes_v1';
+const CHATBOT_LOG_STORAGE_KEY = 'bila2_bakehouse_chatbot_log_v1';
 
 function readStoredCart(): CartItem[] {
   try {
@@ -127,10 +133,26 @@ function readStoredKitchenNotes(): KitchenNote[] {
   }
 }
 
+function readStoredChatbotLog(): ChatbotLogEntry[] {
+  try {
+    const raw = window.localStorage.getItem(CHATBOT_LOG_STORAGE_KEY);
+    if (raw === null) return createDefaultChatbotLog(BAKERY_ITEMS, BAKE_SCHEDULE);
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ChatbotLogEntry[]) : [];
+  } catch {
+    return createDefaultChatbotLog(BAKERY_ITEMS, BAKE_SCHEDULE);
+  }
+}
+
 function readInitialView(): 'storefront' | 'admin' {
   try {
+    const pathname = window.location.pathname.replace(/\/+$/, '');
     const params = new URLSearchParams(window.location.search);
-    if (params.get('view') === 'admin' || window.location.hash === '#admin') {
+    if (
+      pathname === '/admin' ||
+      params.get('view') === 'admin' ||
+      window.location.hash === '#admin'
+    ) {
       return 'admin';
     }
   } catch {
@@ -143,6 +165,9 @@ export default function App() {
   const [activeView, setActiveView] = useState<'storefront' | 'admin'>(
     readInitialView,
   );
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminUsername, setAdminUsername] = useState<string>('');
+  const [signedOutNotice, setSignedOutNotice] = useState<boolean>(false);
   const [selectedCategory, setSelectedCategory] = useState<BakeryCategory>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedDietary, setSelectedDietary] = useState<DietaryTag[]>([]);
@@ -160,8 +185,64 @@ export default function App() {
   const [kitchenNotes, setKitchenNotes] = useState<KitchenNote[]>(
     readStoredKitchenNotes,
   );
+  const [chatbotLog, setChatbotLog] = useState<ChatbotLogEntry[]>(
+    readStoredChatbotLog,
+  );
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
+
+  useEffect(() => {
+    const syncViewFromLocation = () => {
+      setActiveView(readInitialView());
+    };
+    window.addEventListener('popstate', syncViewFromLocation);
+    window.addEventListener('hashchange', syncViewFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncViewFromLocation);
+      window.removeEventListener('hashchange', syncViewFromLocation);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey && event.shiftKey && event.key.toLowerCase() === 'a') {
+        const target = event.target as HTMLElement | null;
+        const tagName = target?.tagName?.toLowerCase();
+        if (
+          tagName === 'input' ||
+          tagName === 'textarea' ||
+          tagName === 'select' ||
+          target?.isContentEditable
+        ) {
+          return;
+        }
+        event.preventDefault();
+        switchView('admin');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (activeView !== 'admin' || !adminToken) return;
+    let cancelled = false;
+    fetch('/api/admin/session', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    })
+      .then((res) => {
+        if (!res.ok && !cancelled) {
+          setAdminToken(null);
+          setAdminUsername('');
+        }
+      })
+      .catch(() => {
+        // Ignore transient network errors on revalidation
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView, adminToken]);
 
   useEffect(() => {
     try {
@@ -225,6 +306,17 @@ export default function App() {
   }, [kitchenNotes]);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        CHATBOT_LOG_STORAGE_KEY,
+        JSON.stringify(chatbotLog),
+      );
+    } catch {
+      // Ignore storage quota issues cleanly
+    }
+  }, [chatbotLog]);
+
+  useEffect(() => {
     if (!recentlyAddedId) return;
     const timer = window.setTimeout(() => setRecentlyAddedId(null), 1200);
     return () => window.clearTimeout(timer);
@@ -237,9 +329,13 @@ export default function App() {
     try {
       const url = new URL(window.location.href);
       if (nextView === 'admin') {
-        url.searchParams.set('view', 'admin');
+        url.pathname = '/admin';
+        url.searchParams.delete('view');
         url.hash = '';
       } else {
+        if (url.pathname.replace(/\/+$/, '') === '/admin') {
+          url.pathname = '/';
+        }
         url.searchParams.delete('view');
         url.hash = '';
       }
@@ -248,6 +344,29 @@ export default function App() {
       // Ignore history errors cleanly
     }
     window.scrollTo({ top: 0 });
+  };
+
+  const handleAdminSignInSuccess = (token: string, username: string) => {
+    setAdminToken(token);
+    setAdminUsername(username);
+    setSignedOutNotice(false);
+    setAnnouncement(`Signed in as ${username}.`);
+  };
+
+  const handleAdminSignOut = () => {
+    const tokenToRevoke = adminToken;
+    setAdminToken(null);
+    setAdminUsername('');
+    setSignedOutNotice(true);
+    setAnnouncement('Signed out of Admin View.');
+    if (tokenToRevoke) {
+      fetch('/api/admin/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenToRevoke}` },
+      }).catch(() => {
+        // Ignore network errors during logout
+      });
+    }
   };
 
   const filteredItems = useMemo(
@@ -405,7 +524,44 @@ export default function App() {
     setAnnouncement('Kitchen note removed.');
   };
 
+  const handleRecordChatInteraction = (entry: ChatbotLogEntry) => {
+    setChatbotLog((prev) => prependChatbotLogEntry(prev, entry));
+  };
+
+  const handleDeleteChatbotEntry = (entryId: string) => {
+    setChatbotLog((prev) => deleteChatbotLogEntry(prev, entryId));
+    setAnnouncement('Chatbot message removed.');
+  };
+
+  const handleClearChatbotLog = () => {
+    setChatbotLog([]);
+    setAnnouncement('Chatbot message log cleared.');
+  };
+
+  const handleLoadSampleChatbotLog = () => {
+    setChatbotLog(createDefaultChatbotLog(menuItems, bakeSchedule));
+    setAnnouncement('Loaded sample chatbot questions and quick FAQs.');
+  };
+
   if (activeView === 'admin') {
+    if (!adminToken) {
+      return (
+        <>
+          <AdminLoginGate
+            onSuccess={handleAdminSignInSuccess}
+            onExitToStorefront={() => {
+              setSignedOutNotice(false);
+              switchView('storefront');
+            }}
+            signedOutNotice={signedOutNotice}
+          />
+          <div className="sr-only" aria-live="polite">
+            {announcement}
+          </div>
+        </>
+      );
+    }
+
     return (
       <>
         <AdminView
@@ -413,7 +569,10 @@ export default function App() {
           menuItems={menuItems}
           bakeSchedule={bakeSchedule}
           kitchenNotes={kitchenNotes}
+          chatbotLog={chatbotLog}
+          adminUsername={adminUsername}
           onExitAdmin={() => switchView('storefront')}
+          onSignOut={handleAdminSignOut}
           onUpdateOrderStatus={handleUpdateOrderStatus}
           onLoadSampleOrders={handleLoadSampleOrders}
           onClearOrders={handleClearOrderHistory}
@@ -426,6 +585,9 @@ export default function App() {
           onAddKitchenNote={handleAddKitchenNote}
           onToggleKitchenNote={handleToggleKitchenNote}
           onDeleteKitchenNote={handleDeleteKitchenNote}
+          onDeleteChatbotEntry={handleDeleteChatbotEntry}
+          onClearChatbotLog={handleClearChatbotLog}
+          onLoadSampleChatbotLog={handleLoadSampleChatbotLog}
         />
         <div className="sr-only" aria-live="polite">
           {announcement}
@@ -439,7 +601,6 @@ export default function App() {
       <Header
         itemCount={itemCount}
         onOpenBag={() => setBagOpen(true)}
-        onOpenAdmin={() => switchView('admin')}
       />
 
       <main className="flex-1">
@@ -469,7 +630,7 @@ export default function App() {
         />
       </main>
 
-      <Footer onOpenAdmin={() => switchView('admin')} />
+      <Footer onOpenAdminLogin={() => switchView('admin')} />
 
       <ProductModal
         item={activeProduct}
@@ -494,6 +655,7 @@ export default function App() {
         menuItems={menuItems}
         bakeSchedule={bakeSchedule}
         hidden={bagOpen || activeProduct !== null}
+        onRecordInteraction={handleRecordChatInteraction}
       />
 
       <div className="sr-only" aria-live="polite">

@@ -10,6 +10,8 @@ import type {
   BakeryCategory,
   BakeryItem,
   CartItem,
+  ChatbotLogEntry,
+  ChatMessageSource,
   DietaryTag,
   KitchenNote,
   KitchenNoteTag,
@@ -803,14 +805,24 @@ export const QUICK_FAQ_ITEMS: QuickFaqItem[] = [
     question: 'What is currently in stock, limited batch, or baking right now?',
   },
   {
-    id: 'sst-slicing',
-    label: '6% SST & bread slicing',
-    question: 'How do 6% SST pricing and whole-loaf slicing requests work?',
+    id: 'whole-cakes-pastries',
+    label: 'Whole cakes, strudels & tarts',
+    question: 'Which whole cakes, strudels, and tarts do you bake daily?',
   },
   {
     id: 'sandwich-options',
     label: 'Custom sandwich menu',
     question: 'What fillings, toppings, and spreads can I put in a custom sandwich?',
+  },
+  {
+    id: 'dietary-allergens',
+    label: 'Vegan & nut-free options',
+    question: 'Which bakery items are Vegan or Nut-Free today?',
+  },
+  {
+    id: 'sst-slicing',
+    label: '6% SST & bread slicing',
+    question: 'How do 6% SST pricing and whole-loaf slicing requests work?',
   },
 ];
 
@@ -848,6 +860,29 @@ export function buildQuickFaqReply(
         parts.push(`Upcoming / cooling batches: ${activeOven.join('; ')}.`);
       }
       return parts.join(' ');
+    }
+
+    case 'whole-cakes-pastries': {
+      const sweetItems = menuItems.filter(
+        (i) => i.category === 'Cake' || i.category === 'Strudel' || i.category === 'Tart',
+      );
+      const summary = sweetItems
+        .map(
+          (i) =>
+            `${i.name} (${formatCents(i.variants[0]?.priceCents ?? 0)}, ${i.availability})`,
+        )
+        .join('; ');
+      return `Our pastry bench bakes daily whole cakes, strudels, and tarts: ${summary}. All prices are in RM with 6% SST added at checkout.`;
+    }
+
+    case 'dietary-allergens': {
+      const veganItems = menuItems
+        .filter((i) => i.dietaryTags.includes('Vegan'))
+        .map((i) => i.name);
+      const nutFreeCount = menuItems.filter((i) =>
+        i.dietaryTags.includes('Nut-Free'),
+      ).length;
+      return `Today's Vegan items are ${veganItems.join(', ')}. All ${nutFreeCount} nut-free menu items use zero tree nuts in their recipes (tap Options & Grains on any card for full wheat, dairy, egg, soy, or sesame allergen details).`;
     }
 
     case 'sst-slicing':
@@ -919,6 +954,14 @@ export function buildLocalBakeryChatReply(
     return matchesName || matchesCategory;
   });
 
+  if (/\b(sandwich|sandwiches|filling|topping|spread|toast|toasted|burrata|truffle|duck|beef|salmon|chicken)\b/i.test(normalized)) {
+    return buildQuickFaqReply('sandwich-options', menuItems, bakeSchedule);
+  }
+
+  if (/\b(vegan|nut|nuts|nut-free|allergen|allergy|dairy|egg|sesame)\b/i.test(normalized)) {
+    return buildQuickFaqReply('dietary-allergens', menuItems, bakeSchedule);
+  }
+
   if (matchedItems.length > 0 && matchedItems.length <= 4) {
     const summaries = matchedItems.map((item) => {
       const variantsText = item.variants
@@ -935,10 +978,6 @@ export function buildLocalBakeryChatReply(
 
   if (/\b(location|where|address|utm|kl|hour|hours|open|close|pickup|slot|time|phone|contact)\b/i.test(normalized)) {
     return buildQuickFaqReply('location-hours', menuItems, bakeSchedule);
-  }
-
-  if (/\b(sandwich|sandwiches|filling|topping|spread|toast|toasted|duck|beef|salmon|chicken)\b/i.test(normalized)) {
-    return buildQuickFaqReply('sandwich-options', menuItems, bakeSchedule);
   }
 
   if (/\b(stock|sold out|available|availability|batch|baking|oven|schedule|fresh|menu|what)\b/i.test(normalized)) {
@@ -958,6 +997,109 @@ export function buildLocalBakeryChatReply(
   }
 
   return `We bake fresh daily at ${BAKERY_LOCATION.name} (${BAKERY_LOCATION.street}) for counter pickup 8:00am – 4:00pm. Today we have ${menuItems.filter((i) => i.availability !== 'Sold Out').length} items available across sourdough, daily loaves, cakes, strudels, tarts, and custom sandwiches — tap any Quick Question above or name an item for prices and batch times.`;
+}
+
+export function createDefaultChatbotLog(
+  menuItems: BakeryItem[],
+  bakeSchedule: BakeScheduleEntry[],
+  baseSeed: number = Date.now(),
+): ChatbotLogEntry[] {
+  const faqLocation = QUICK_FAQ_ITEMS.find((q) => q.id === 'location-hours')!;
+  const faqStock = QUICK_FAQ_ITEMS.find((q) => q.id === 'stock-baking-now')!;
+
+  const customQ1 = 'Can I order a Whole Burnt Cheese Cake for 2:00pm pickup today?';
+  const customQ2 =
+    'Can I build a Smoked Duck Breast sandwich on Sourdough toasted with Burrata & Truffle Cream?';
+  const customQ3 = 'Which breads and pastries are Vegan or Nut-Free today?';
+
+  return [
+    {
+      id: 'chat-sample-1',
+      question: customQ1,
+      reply: buildLocalBakeryChatReply(customQ1, menuItems, bakeSchedule),
+      timestampIso: new Date(baseSeed - 4 * 60 * 1000).toISOString(),
+      source: 'custom',
+    },
+    {
+      id: 'chat-sample-2',
+      question: faqStock.question,
+      reply: buildQuickFaqReply(faqStock.id, menuItems, bakeSchedule),
+      timestampIso: new Date(baseSeed - 11 * 60 * 1000).toISOString(),
+      source: 'faq',
+    },
+    {
+      id: 'chat-sample-3',
+      question: customQ2,
+      reply: buildLocalBakeryChatReply(customQ2, menuItems, bakeSchedule),
+      timestampIso: new Date(baseSeed - 23 * 60 * 1000).toISOString(),
+      source: 'custom',
+    },
+    {
+      id: 'chat-sample-4',
+      question: customQ3,
+      reply: buildLocalBakeryChatReply(customQ3, menuItems, bakeSchedule),
+      timestampIso: new Date(baseSeed - 38 * 60 * 1000).toISOString(),
+      source: 'custom',
+    },
+    {
+      id: 'chat-sample-5',
+      question: faqLocation.question,
+      reply: buildQuickFaqReply(faqLocation.id, menuItems, bakeSchedule),
+      timestampIso: new Date(baseSeed - 52 * 60 * 1000).toISOString(),
+      source: 'faq',
+    },
+  ];
+}
+
+export function prependChatbotLogEntry(
+  log: ChatbotLogEntry[],
+  entry: ChatbotLogEntry,
+  maxEntries: number = 100,
+): ChatbotLogEntry[] {
+  const cleanQuestion = entry.question.trim().slice(0, 600);
+  const cleanReply = entry.reply.trim().slice(0, 2000);
+  if (!cleanQuestion || !cleanReply) {
+    return log;
+  }
+
+  const normalizedEntry: ChatbotLogEntry = {
+    ...entry,
+    question: cleanQuestion,
+    reply: cleanReply,
+  };
+
+  const deduplicated = log.filter((item) => item.id !== normalizedEntry.id);
+  return [normalizedEntry, ...deduplicated].slice(0, Math.max(1, maxEntries));
+}
+
+export function filterChatbotLog(
+  log: ChatbotLogEntry[],
+  sourceFilter: 'All' | ChatMessageSource,
+  searchQuery: string,
+): ChatbotLogEntry[] {
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  return log.filter((entry) => {
+    if (sourceFilter !== 'All' && entry.source !== sourceFilter) {
+      return false;
+    }
+
+    if (normalizedQuery.length > 0) {
+      const haystack = `${entry.question} ${entry.reply}`.toLowerCase();
+      if (!haystack.includes(normalizedQuery)) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+}
+
+export function deleteChatbotLogEntry(
+  log: ChatbotLogEntry[],
+  entryId: string,
+): ChatbotLogEntry[] {
+  return log.filter((entry) => entry.id !== entryId);
 }
 
 

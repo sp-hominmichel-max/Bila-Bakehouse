@@ -4,6 +4,8 @@ import {
   CalendarClock,
   ClipboardList,
   LayoutDashboard,
+  LogOut,
+  MessageSquare,
   Plus,
   RotateCcw,
   Search,
@@ -17,6 +19,8 @@ import type {
   BakeScheduleEntry,
   BakeryCategory,
   BakeryItem,
+  ChatbotLogEntry,
+  ChatMessageSource,
   KitchenNote,
   KitchenNoteTag,
   OrderConfirmation,
@@ -30,6 +34,7 @@ import {
   calculateAdminMetrics,
   calculateSalesDashboard,
   filterBakeryItems,
+  filterChatbotLog,
   filterOrdersForAdmin,
   formatCents,
   formatOrderTimestamp,
@@ -42,7 +47,10 @@ interface AdminViewProps {
   menuItems: BakeryItem[];
   bakeSchedule: BakeScheduleEntry[];
   kitchenNotes: KitchenNote[];
+  chatbotLog: ChatbotLogEntry[];
+  adminUsername?: string;
   onExitAdmin: () => void;
+  onSignOut: () => void;
   onUpdateOrderStatus: (orderNumber: string, nextStatus: OrderStatus) => void;
   onLoadSampleOrders: () => void;
   onClearOrders: () => void;
@@ -61,6 +69,9 @@ interface AdminViewProps {
   onAddKitchenNote: (text: string, tag: KitchenNoteTag) => void;
   onToggleKitchenNote: (noteId: string) => void;
   onDeleteKitchenNote: (noteId: string) => void;
+  onDeleteChatbotEntry: (entryId: string) => void;
+  onClearChatbotLog: () => void;
+  onLoadSampleChatbotLog: () => void;
 }
 
 const SECTION_META: Record<
@@ -70,7 +81,7 @@ const SECTION_META: Record<
   dashboard: {
     label: 'Dashboard',
     subtitle:
-      'Daily sales performance (RM + 6% SST), kitchen notes, and counter stock watch.',
+      'Daily sales performance (RM + 6% SST), kitchen notes, stock watch, and recent chatbot messages.',
   },
   orders: {
     label: 'Pickup Orders',
@@ -83,6 +94,10 @@ const SECTION_META: Record<
   schedule: {
     label: 'Bake Schedule',
     subtitle: 'Update deck oven batches and yield counts shown on the storefront.',
+  },
+  chat: {
+    label: 'Chatbot Messages',
+    subtitle: 'Review customer questions sent to the storefront counter assistant and its replies.',
   },
 };
 
@@ -145,7 +160,10 @@ export function AdminView({
   menuItems,
   bakeSchedule,
   kitchenNotes,
+  chatbotLog,
+  adminUsername,
   onExitAdmin,
+  onSignOut,
   onUpdateOrderStatus,
   onLoadSampleOrders,
   onClearOrders,
@@ -158,6 +176,9 @@ export function AdminView({
   onAddKitchenNote,
   onToggleKitchenNote,
   onDeleteKitchenNote,
+  onDeleteChatbotEntry,
+  onClearChatbotLog,
+  onLoadSampleChatbotLog,
 }: AdminViewProps) {
   const [activeSection, setActiveSection] = useState<AdminSection>('dashboard');
 
@@ -169,6 +190,10 @@ export function AdminView({
   // Orders filters
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatus | 'All'>('All');
   const [orderSearch, setOrderSearch] = useState<string>('');
+
+  // Chatbot log filters
+  const [chatSourceFilter, setChatSourceFilter] = useState<'All' | ChatMessageSource>('All');
+  const [chatSearch, setChatSearch] = useState<string>('');
 
   // Menu filters & add-item form
   const [menuCategory, setMenuCategory] = useState<BakeryCategory>('All');
@@ -225,6 +250,11 @@ export function AdminView({
   const filteredMenuItems = useMemo(
     () => filterBakeryItems(menuItems, menuCategory, menuSearch, []),
     [menuItems, menuCategory, menuSearch],
+  );
+
+  const filteredChatLog = useMemo(
+    () => filterChatbotLog(chatbotLog, chatSourceFilter, chatSearch),
+    [chatbotLog, chatSourceFilter, chatSearch],
   );
 
   const handleSubmitKitchenNote = (event: React.FormEvent) => {
@@ -348,6 +378,13 @@ export function AdminView({
       count: bakeSchedule.length,
       icon: CalendarClock,
     },
+    {
+      id: 'chat',
+      label: 'Chatbot Messages',
+      shortLabel: 'Chat',
+      count: chatbotLog.length,
+      icon: MessageSquare,
+    },
   ];
 
   return (
@@ -380,15 +417,26 @@ export function AdminView({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={onExitAdmin}
-            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 min-h-10 text-xs sm:text-sm font-medium text-white bg-[#18181B] hover:bg-[#2D4A3E] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2D4A3E]"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span className="sm:hidden">Storefront</span>
-            <span className="hidden sm:inline">Back to Storefront</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onSignOut}
+              aria-label="Sign out of Admin View"
+              className="inline-flex items-center gap-1.5 px-3 py-2 min-h-10 text-xs sm:text-sm font-medium text-[#18181B] bg-white border border-black/15 hover:border-[#B91C1C] hover:text-[#B91C1C] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2D4A3E]"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
+            <button
+              type="button"
+              onClick={onExitAdmin}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 min-h-10 text-xs sm:text-sm font-medium text-white bg-[#18181B] hover:bg-[#2D4A3E] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2D4A3E]"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span className="sm:hidden">Storefront</span>
+              <span className="hidden sm:inline">Back to Storefront</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -429,6 +477,11 @@ export function AdminView({
 
           <div className="pt-5 border-t border-black/[0.08] text-xs text-[#52525B] space-y-1.5">
             <p className="font-medium text-[#18181B]">Counter Operations</p>
+            {adminUsername && (
+              <p className="text-[#2D4A3E] font-medium">
+                Signed in: {adminUsername}
+              </p>
+            )}
             <p>{BAKERY_LOCATION.name}</p>
             <p>Daily Pickup · 8:00am – 4:00pm</p>
             <p className="font-mono tabular-nums">SST Rate · 6%</p>
@@ -440,7 +493,7 @@ export function AdminView({
           <div
             role="tablist"
             aria-label="Admin sections"
-            className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-[#EFECE6] rounded-lg"
+            className="flex flex-wrap sm:grid sm:grid-cols-5 gap-1 p-1 bg-[#EFECE6] rounded-lg"
           >
             {navItems.map((item) => {
               const isActive = activeSection === item.id;
@@ -451,7 +504,7 @@ export function AdminView({
                   type="button"
                   aria-selected={isActive}
                   onClick={() => setActiveSection(item.id)}
-                  className={`px-2 py-2 min-h-10 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
+                  className={`flex-1 min-w-[30%] sm:min-w-0 px-2 py-2 min-h-10 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
                     isActive
                       ? 'bg-white text-[#18181B] shadow-xs'
                       : 'text-[#52525B] hover:text-[#18181B]'
@@ -1077,6 +1130,65 @@ export function AdminView({
                     )}
                   </div>
                 </div>
+              </div>
+
+              {/* Panel 4: Recent Customer Chatbot Messages */}
+              <div
+                data-testid="dashboard-chatbot-messages"
+                className="bg-white border border-black/[0.08] rounded-lg overflow-hidden"
+              >
+                <div className="px-5 py-4 border-b border-black/[0.08] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-lg sm:text-xl font-semibold text-[#18181B]">
+                      Chatbot Messages
+                    </h2>
+                    <p className="text-xs text-[#52525B] mt-0.5">
+                      Live storefront customer questions and counter assistant replies
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('chat')}
+                    className="px-3 py-1.5 min-h-9 text-xs font-medium text-[#18181B] bg-white border border-black/15 hover:border-[#18181B] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    View All Messages ({chatbotLog.length})
+                  </button>
+                </div>
+
+                {chatbotLog.length === 0 ? (
+                  <div className="p-5 text-xs text-[#52525B]">
+                    No customer chatbot messages recorded yet. Questions asked in the storefront Ask Bakery widget appear here automatically.
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-black/[0.07]">
+                    {chatbotLog.slice(0, 3).map((entry) => (
+                      <li key={`dash-chat-${entry.id}`} className="p-5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span
+                            className={`font-medium ${
+                              entry.source === 'custom'
+                                ? 'text-[#2D4A3E]'
+                                : 'text-[#52525B]'
+                            }`}
+                          >
+                            {entry.source === 'custom'
+                              ? 'Customer Question'
+                              : 'Quick FAQ Tap'}
+                          </span>
+                          <span className="font-mono tabular-nums text-[#52525B]">
+                            {formatOrderTimestamp(entry.timestampIso)}
+                          </span>
+                        </div>
+                        <p className="text-sm font-medium text-[#18181B]">
+                          Customer: “{entry.question}”
+                        </p>
+                        <p className="text-xs leading-relaxed text-[#52525B] line-clamp-2">
+                          Reply: {entry.reply}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </section>
           )}
@@ -1840,6 +1952,161 @@ export function AdminView({
                   </table>
                 </div>
               </div>
+            </section>
+          )}
+          {/* SECTION 4: CHATBOT MESSAGES */}
+          {activeSection === 'chat' && (
+            <section
+              aria-label="Chatbot Messages"
+              data-testid="admin-chatbot-section"
+              className="space-y-4"
+            >
+              {/* Filter & Actions Bar */}
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                <div
+                  role="tablist"
+                  aria-label="Filter chatbot messages"
+                  className="flex flex-wrap items-center gap-1 p-1 bg-[#EFECE6] rounded-lg w-full xl:w-fit"
+                >
+                  {(
+                    [
+                      { id: 'All', label: 'All' },
+                      { id: 'custom', label: 'Custom Questions' },
+                      { id: 'faq', label: 'Quick FAQs' },
+                    ] as const
+                  ).map((option) => {
+                    const active = chatSourceFilter === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        role="tab"
+                        type="button"
+                        aria-selected={active}
+                        onClick={() => setChatSourceFilter(option.id)}
+                        className={`px-3 py-1.5 min-h-9 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                          active
+                            ? 'bg-white text-[#18181B] shadow-xs'
+                            : 'text-[#52525B] hover:text-[#18181B]'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 sm:flex-initial sm:w-64">
+                    <label htmlFor="admin-chat-search" className="sr-only">
+                      Search chatbot messages
+                    </label>
+                    <Search
+                      className="w-4 h-4 text-[#52525B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="admin-chat-search"
+                      type="search"
+                      value={chatSearch}
+                      onChange={(e) => setChatSearch(e.target.value)}
+                      placeholder="Search question or reply..."
+                      className="w-full pl-9 pr-3 py-2 min-h-10 text-xs bg-white border border-black/15 rounded-md text-[#18181B] placeholder:text-[#52525B]/75 focus:outline-none focus:border-[#2D4A3E]"
+                    />
+                  </div>
+
+                  {chatbotLog.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={onClearChatbotLog}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-10 text-xs font-medium text-[#B91C1C] bg-white border border-black/15 hover:border-[#B91C1C] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Clear Log</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {filteredChatLog.length === 0 ? (
+                <div className="bg-white border border-black/[0.08] rounded-lg py-12 px-6 text-center">
+                  <p className="font-display text-lg font-medium text-[#18181B]">
+                    {chatbotLog.length === 0
+                      ? 'No chatbot messages yet'
+                      : 'No chatbot messages match your filter'}
+                  </p>
+                  <p className="mt-1.5 text-sm text-[#52525B] max-w-md mx-auto">
+                    {chatbotLog.length === 0
+                      ? 'When visitors use the Ask Bakery chatbot on the storefront, every question and assistant reply is recorded here for counter staff.'
+                      : 'Try clearing your search or switching back to All messages.'}
+                  </p>
+                  {chatbotLog.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={onLoadSampleChatbotLog}
+                      className="mt-5 px-4 py-2 min-h-10 text-sm font-medium text-white bg-[#2D4A3E] hover:bg-[#233B31] rounded-md transition-colors cursor-pointer"
+                    >
+                      Load Sample Chats
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="bg-white border border-black/[0.08] rounded-lg divide-y divide-black/[0.07]">
+                  {filteredChatLog.map((entry) => (
+                    <article key={entry.id} className="p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                          <span
+                            className={`font-medium ${
+                              entry.source === 'custom'
+                                ? 'text-[#2D4A3E]'
+                                : 'text-[#52525B]'
+                            }`}
+                          >
+                            {entry.source === 'custom'
+                              ? 'Customer Question'
+                              : 'Quick FAQ Tap'}
+                          </span>
+                          <span aria-hidden="true" className="text-black/20">
+                            ·
+                          </span>
+                          <span className="font-mono tabular-nums text-[#52525B]">
+                            {formatOrderTimestamp(entry.timestampIso)}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onDeleteChatbotEntry(entry.id)}
+                          aria-label={`Delete chatbot message ${entry.question}`}
+                          className="p-1.5 text-[#52525B] hover:text-[#B91C1C] transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="bg-[#F7F6F3] border border-black/[0.07] rounded-md px-3.5 py-2.5">
+                          <p className="text-[11px] font-medium uppercase tracking-wider text-[#52525B]">
+                            Customer Message
+                          </p>
+                          <p className="mt-1 text-sm font-medium text-[#18181B] whitespace-pre-line">
+                            {entry.question}
+                          </p>
+                        </div>
+
+                        <div className="px-3.5 py-2.5 border border-black/[0.07] rounded-md">
+                          <p className="text-[11px] font-medium uppercase tracking-wider text-[#2D4A3E]">
+                            Counter Assistant Reply
+                          </p>
+                          <p className="mt-1 text-sm leading-relaxed text-[#52525B] whitespace-pre-line">
+                            {entry.reply}
+                          </p>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
             </section>
           )}
         </main>
