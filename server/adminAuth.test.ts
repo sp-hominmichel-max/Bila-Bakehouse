@@ -51,6 +51,14 @@ test('admin session store issues, verifies, rejects tampered/expired tokens, and
   store.revokeToken(second.token);
   assert.equal(store.verifyToken(second.token, startMs + 100), null);
 
+  // Separate store instances with default config verify each other's tokens (multi-instance safe)
+  const instanceA = createAdminSessionStore();
+  const instanceB = createAdminSessionStore();
+  const issuedByA = instanceA.issueToken('bilabila6', startMs);
+  assert.deepEqual(instanceB.verifyToken(issuedByA.token, startMs + 1000), {
+    username: 'bilabila6',
+  });
+
   assert.equal(extractBearerToken(`Bearer ${token}`), token);
   assert.equal(extractBearerToken('Basic abc'), null);
   assert.equal(extractBearerToken(undefined), null);

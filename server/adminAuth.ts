@@ -83,16 +83,30 @@ export function extractBearerToken(authorizationHeader: unknown): string | null 
   return match ? match[1] : null;
 }
 
+function deriveDefaultSessionSecret(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const explicitSecret = env.ADMIN_SESSION_SECRET?.trim();
+  if (explicitSecret) {
+    return explicitSecret;
+  }
+  const userKey = env.ADMIN_USERNAME?.trim() || DEFAULT_USER_HASH;
+  const passKey = env.ADMIN_PASSWORD || DEFAULT_PASS_HASH;
+  return crypto
+    .createHmac('sha256', 'bila2-bakehouse-session-key-v1')
+    .update(`${userKey}:${passKey}`, 'utf8')
+    .digest('hex');
+}
+
 export function createAdminSessionStore(
-  signingSecret: string = process.env.ADMIN_SESSION_SECRET?.trim() ||
-    crypto.randomBytes(32).toString('hex'),
+  signingSecret: string = deriveDefaultSessionSecret(),
 ): AdminSessionStore {
-  const activeSessions = new Map<string, number>();
+  const revokedSessions = new Map<string, number>();
 
   function pruneExpired(nowMs: number) {
-    for (const [jti, exp] of activeSessions.entries()) {
+    for (const [jti, exp] of revokedSessions.entries()) {
       if (exp <= nowMs) {
-        activeSessions.delete(jti);
+        revokedSessions.delete(jti);
       }
     }
   }
@@ -134,13 +148,7 @@ export function createAdminSessionStore(
         return null;
       }
 
-      if (parsed.exp <= nowMs) {
-        activeSessions.delete(parsed.jti);
-        return null;
-      }
-
-      const activeExp = activeSessions.get(parsed.jti);
-      if (!activeExp || activeExp <= nowMs) {
+      if (parsed.exp <= nowMs || revokedSessions.has(parsed.jti)) {
         return null;
       }
 
@@ -155,7 +163,6 @@ export function createAdminSessionStore(
       pruneExpired(nowMs);
       const jti = crypto.randomUUID();
       const expiresAtMs = nowMs + SESSION_TTL_MS;
-      activeSessions.set(jti, expiresAtMs);
 
       const payload: TokenPayload = {
         sub: username.trim(),
@@ -194,8 +201,8 @@ export function createAdminSessionStore(
         const parsed = JSON.parse(
           Buffer.from(encodedPayload, 'base64url').toString('utf8'),
         ) as Partial<TokenPayload>;
-        if (typeof parsed.jti === 'string') {
-          activeSessions.delete(parsed.jti);
+        if (typeof parsed.jti === 'string' && typeof parsed.exp === 'number') {
+          revokedSessions.set(parsed.jti, parsed.exp);
         }
       } catch {
         // Ignore malformed token on logout

@@ -225,13 +225,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (activeView !== 'admin' || !adminToken) return;
+    if (
+      activeView !== 'admin' ||
+      !adminToken ||
+      adminToken.startsWith('static-session.')
+    ) {
+      return;
+    }
     let cancelled = false;
     fetch('/api/admin/session', {
       headers: { Authorization: `Bearer ${adminToken}` },
     })
       .then((res) => {
-        if (!res.ok && !cancelled) {
+        const contentType = res.headers.get('content-type') || '';
+        if (
+          res.status === 401 &&
+          contentType.toLowerCase().includes('application/json') &&
+          !cancelled
+        ) {
           setAdminToken(null);
           setAdminUsername('');
         }
@@ -359,7 +370,7 @@ export default function App() {
     setAdminUsername('');
     setSignedOutNotice(true);
     setAnnouncement('Signed out of Admin View.');
-    if (tokenToRevoke) {
+    if (tokenToRevoke && !tokenToRevoke.startsWith('static-session.')) {
       fetch('/api/admin/logout', {
         method: 'POST',
         headers: { Authorization: `Bearer ${tokenToRevoke}` },
